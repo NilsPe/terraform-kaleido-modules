@@ -184,36 +184,36 @@ module "evm_besu" {
   }
 }
 
-## Web3 middleware: EVM connector - Ethereum Sepolia (external JSON-RPC)
-
-module "evm_sepolia" {
-  count = var.evm_jsonrpc_url != null ? 1 : 0
-  source                 = "../../modules/middleware-evm-connector"
-  environment_id         = kaleido_platform_environment.env_0.id
-  key_manager_service_id = kaleido_platform_service.keys_service.id
-  stack_name             = "evm-sepolia"
-  connector_name         = "evm-sepolia-connector"
-  database_name          = var.databases != null ? var.databases.evm_sepolia_db : null
-  jsonrpc_url            = var.evm_jsonrpc_url
-  jsonrpc_auth           = var.evm_jsonrpc_auth
-  ecosystem              = var.evm_ecosystem
-  network                = var.evm_network
-  confirmations          = var.evm_confirmations
-}
-
-## Web3 middleware: BTC connector - Bitcoin Testnet4
-
-module "btc" {
-  count = var.btc_rpc_url != null ? 1 : 0
-  source                 = "../../modules/middleware-btc-connector"
-  environment_id         = kaleido_platform_environment.env_0.id
-  key_manager_service_id = kaleido_platform_service.keys_service.id
-  rpc_url                = var.btc_rpc_url
-  rpc_auth               = var.btc_rpc_auth
-  network                = var.btc_network
-  fee_rate               = var.btc_fee_rate
-  monitoring             = var.btc_monitoring
-}
+### Web3 middleware: EVM connector - Ethereum Sepolia (external JSON-RPC)
+#
+#module "evm_sepolia" {
+#  count = var.evm_jsonrpc_url != null ? 1 : 0
+#  source                 = "../../modules/middleware-evm-connector"
+#  environment_id         = kaleido_platform_environment.env_0.id
+#  key_manager_service_id = kaleido_platform_service.keys_service.id
+#  stack_name             = "evm-sepolia"
+#  connector_name         = "evm-sepolia-connector"
+#  database_name          = var.databases != null ? var.databases.evm_sepolia_db : null
+#  jsonrpc_url            = var.evm_jsonrpc_url
+#  jsonrpc_auth           = var.evm_jsonrpc_auth
+#  ecosystem              = var.evm_ecosystem
+#  network                = var.evm_network
+#  confirmations          = var.evm_confirmations
+#}
+#
+### Web3 middleware: BTC connector - Bitcoin Testnet4
+#
+#module "btc" {
+#  count = var.btc_rpc_url != null ? 1 : 0
+#  source                 = "../../modules/middleware-btc-connector"
+#  environment_id         = kaleido_platform_environment.env_0.id
+#  key_manager_service_id = kaleido_platform_service.keys_service.id
+#  rpc_url                = var.btc_rpc_url
+#  rpc_auth               = var.btc_rpc_auth
+#  network                = var.btc_network
+#  fee_rate               = var.btc_fee_rate
+#  monitoring             = var.btc_monitoring
+#}
 
 ## Digital assets: tokenization stack
 
@@ -300,4 +300,32 @@ resource "kaleido_platform_service" "policy_manager_service" {
   config_json = jsonencode({})
 
   database_name = var.databases != null ? var.databases.pms_db : null
+}
+
+## contract additions
+
+resource "kaleido_platform_cms_build" "erc20" {
+  environment = kaleido_platform_environment.env_0.id
+  service = kaleido_platform_service.contracts_service.id
+  type = "github"
+  name = "ERC20WithData"
+  path = "erc20_samples"
+	github = {
+		contract_url = "https://github.com/hyperledger/firefly-tokens-erc20-erc721/blob/main/samples/solidity/contracts/ERC20WithData.sol"
+		contract_name = "ERC20WithData"
+	}
+}
+
+resource "kaleido_platform_connector_custom_api" "erc20_api" {
+  environment = kaleido_platform_environment.env_0.id
+  service_id = module.evm_besu.service_id
+  name = "erc20withdata"
+  abi = kaleido_platform_cms_build.erc20.abi
+  bytecode = kaleido_platform_cms_build.erc20.bytecode
+  devdoc = kaleido_platform_cms_build.erc20.dev_docs
+  flow_type_bindings = {
+    submission = module.evm_besu.submission_flow_name
+    query      = module.evm_besu.query_flow_name
+  }
+  depends_on = [ data.kaleido_platform_evm_netinfo.besu ]
 }
